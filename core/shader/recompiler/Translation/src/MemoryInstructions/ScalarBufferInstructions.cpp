@@ -128,7 +128,9 @@ bool TranslationContext::sAtomic(const RdnaInstruction& inst, bool raw, IrOpcode
             comparator = &other.Value();
         }
     }
-    IrValue& uniform = ir.ConstantBool(true);
+    IrValue& lane = ir.Emit(IrOpcode::LaneId, IrType::U32, {});
+ IrValue& first = ir.Emit(IrOpcode::ReadFirstLane, IrType::U32, {&lane, &ir.ConstantBool(true)});
+ IrValue& uniform = ir.IEqual(lane, first);
     const MemoryFlags flags = addMemoryInfo(memory, inst.programCounter);
     IrValue* result = nullptr;
     if (raw) {
@@ -144,7 +146,20 @@ bool TranslationContext::sAtomic(const RdnaInstruction& inst, bool raw, IrOpcode
             result = &ir.Emit(opcode, IrOpcodeType(opcode), {resource, &ir.Constant(0u), &offset.Value(), &ir.Constant(0u), value, &uniform}, flags);
         }
     }
-    if (inst.glc) writeOperand(inst.destination, result);
+    if (inst.glc) {
+ IrValue& active = ir.ConstantBool(true);
+ if (wide) {
+ IrValue& low = ir.CompositeExtract(*result, 0u);
+ IrValue& high = ir.CompositeExtract(*result, 1u);
+ IrValue& lowBroadcast = ir.Emit(IrOpcode::ReadFirstLane, IrType::U32, {&low, &active});
+ IrValue& highBroadcast = ir.Emit(IrOpcode::ReadFirstLane, IrType::U32, {&high, &active});
+ IrValue& broadcast = ir.ConstructU64(lowBroadcast, highBroadcast);
+ writeOperand(inst.destination, &broadcast);
+ } else {
+ IrValue& broadcast = ir.Emit(IrOpcode::ReadFirstLane, IrType::U32, {result, &active});
+ writeOperand(inst.destination, &broadcast);
+ }
+ }
     return true;
 }
 

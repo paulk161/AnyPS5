@@ -395,7 +395,10 @@ void TestGfx1013OnlyFormsTranslate() {
         EXPECT_EQ(emitted->ArgumentCount(), 6u);
         bool writtenBack = false;
         for (const auto* value : block.Instructions())
-            if (value->Opcode() == IrOpcode::SetScalarRegister) writtenBack = value->Argument(1)->Resolve() == emitted;
+            if (value->Opcode() == IrOpcode::SetScalarRegister) {
+ const IrValue* source = value->Argument(1)->Resolve();
+ writtenBack = source->Opcode() == IrOpcode::ReadFirstLane && source->Argument(0)->Resolve() == emitted;
+ }
         EXPECT_EQ(writtenBack, true);
     }
     {
